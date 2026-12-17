@@ -1,0 +1,49 @@
+            </Dependencies>
+            <Resources>
+              <Resource Language="en-us"/>
+            </Resources>
+            <Applications>
+              <Application Id="FileFit" Executable="FileFit.exe" EntryPoint="Windows.FullTrustApplication">
+                <uap:VisualElements DisplayName="FileFit – Offline PDF &amp; Image Tools"
+                                    Description="Offline document and image conversion and compression."
+                                    BackgroundColor="transparent"
+                                    Square150x150Logo="Assets\Square150x150Logo.png"
+                                    Square44x44Logo="Assets\Square44x44Logo.png"/>
+              </Application>
+            </Applications>
+            <Capabilities>
+              <rescap:Capability Name="runFullTrust"/>
+            </Capabilities>
+          </Package>
+          '@ | Set-Content -Encoding utf8 "$stage\AppxManifest.xml"
+          [xml]$manifest = Get-Content "$stage\AppxManifest.xml" -Raw
+          Write-Host "Package name: $($manifest.Package.Identity.Name)"
+          Write-Host "Version: $($manifest.Package.Identity.Version)"
+
+      - name: Pack MSIX with Windows SDK MakeAppx
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = Join-Path $env:RUNNER_TEMP 'FileFit-MSIX'
+          $sdk = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
+          $makeappx = Get-ChildItem $sdk -Filter MakeAppx.exe -Recurse -File |
+            Where-Object { $_.Directory.Name -eq 'x64' } |
+            Sort-Object { [version]$_.Directory.Parent.Name } -Descending |
+            Select-Object -First 1
+          if (-not $makeappx) { throw 'Windows SDK MakeAppx.exe not found.' }
+          $out = Join-Path $env:GITHUB_WORKSPACE 'store-output'
+          New-Item -ItemType Directory -Force $out | Out-Null
+          $package = Join-Path $out 'FileFit_1.3.0.0_x64.msix'
+          & $makeappx.FullName pack /d $stage /p $package /o
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path $package)) {
+            throw 'MakeAppx failed.'
+          }
+          Get-FileHash $package -Algorithm SHA256 | Format-List
+
+      - name: Upload unsigned Store test package
+        uses: actions/upload-artifact@v4
+        with:
+          name: FileFit-MSIX-x64
+          path: store-output/FileFit_1.3.0.0_x64.msix
+          if-no-files-found: error
+          retention-days: 14
