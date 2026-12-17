@@ -1,3 +1,105 @@
+# Build a separate Microsoft Store test package from the official FileFit v1.3.0 release.
+# Save this file in .github/workflows/filefit-msix.yml on the default branch.
+# This workflow does not change or publish any existing release.
+name: Build FileFit Microsoft Store MSIX
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out FileFit release for license notices
+        uses: actions/checkout@v4
+        with:
+          ref: v1.3.0
+          persist-credentials: false
+
+      - name: Stage verified portable Windows build
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = Join-Path $env:RUNNER_TEMP 'FileFit-MSIX'
+          New-Item -ItemType Directory -Force "$stage\Assets" | Out-Null
+          $exe = Join-Path $stage 'FileFit.exe'
+          $url = 'https://github.com/dipanjanbanerjee/filefit/releases/download/v1.3.0/FileFit-Portable.exe'
+          Invoke-WebRequest -Uri $url -OutFile $exe
+          $expected = '9179acfe3ed4da5f4c196d44411014efd9b56725b54db29c1c939f9f41cbc93e'
+          if ((Get-FileHash $exe -Algorithm SHA256).Hash -ne $expected) {
+            throw 'Release checksum mismatch; refusing to package.'
+          }
+          # Validate that the official executable is an x64 PE.
+          $stream = [System.IO.File]::OpenRead($exe)
+          $reader = [System.IO.BinaryReader]::new($stream)
+          try {
+            if ($reader.ReadUInt16() -ne 0x5A4D) { throw 'Not a Windows PE.' }
+            $stream.Position = 0x3C
+            $offset = $reader.ReadInt32()
+            $stream.Position = $offset
+            if ($reader.ReadUInt32() -ne 0x00004550) { throw 'Invalid PE signature.' }
+            if ($reader.ReadUInt16() -ne 0x8664) { throw 'Expected x64 executable.' }
+          } finally { $reader.Dispose() }
+
+          # Preserve the release's own license. Review third-party notices before Store submission.
+          $license = Get-ChildItem -File -Path . | Where-Object { $_.Name -match '^LICEN[CS]E(\..+)?$' } | Select-Object -First 1
+          if (-not $license) { throw 'Release license file not found.' }
+          Copy-Item $license.FullName (Join-Path $stage $license.Name)
+          Get-ChildItem -File -Path . | Where-Object { $_.Name -match '^(NOTICE|THIRD.PARTY)' } |
+            ForEach-Object { Copy-Item $_.FullName (Join-Path $stage $_.Name) }
+
+      - name: Generate Store artwork from the executable icon
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = Join-Path $env:RUNNER_TEMP 'FileFit-MSIX'
+          Add-Type -AssemblyName System.Drawing
+          $icon = [System.Drawing.Icon]::ExtractAssociatedIcon("$stage\FileFit.exe")
+          if (-not $icon) { throw 'Embedded FileFit icon not found.' }
+          $source = $icon.ToBitmap()
+          try {
+            foreach ($asset in @(
+                @{ Name='StoreLogo.png'; Size=50 },
+                @{ Name='Square44x44Logo.png'; Size=44 },
+                @{ Name='Square150x150Logo.png'; Size=150 }
+            )) {
+              $size = [int]$asset.Size
+              $bitmap = [System.Drawing.Bitmap]::new($size, $size)
+              $g = [System.Drawing.Graphics]::FromImage($bitmap)
+              try {
+                $g.Clear([System.Drawing.Color]::Transparent)
+                $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+                $g.DrawImage($source, 0, 0, $size, $size)
+                $bitmap.Save((Join-Path "$stage\Assets" $asset.Name), [System.Drawing.Imaging.ImageFormat]::Png)
+              } finally { $g.Dispose(); $bitmap.Dispose() }
+            }
+          } finally { $source.Dispose(); $icon.Dispose() }
+
+      - name: Create manifest with Partner Center identity
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = Join-Path $env:RUNNER_TEMP 'FileFit-MSIX'
+          @'
+          <?xml version="1.0" encoding="utf-8"?>
+          <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+                   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+                   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+                   IgnorableNamespaces="uap rescap">
+            <Identity Name="Quasars.FileFitOfflinePDFImageTools"
+                      Publisher="CN=B3D7794E-8637-431B-A2EF-1744650A0A6D"
+                      Version="1.3.0.0" ProcessorArchitecture="x64"/>
+            <Properties>
+              <DisplayName>FileFit – Offline PDF &amp; Image Tools</DisplayName>
+              <PublisherDisplayName>Quasars</PublisherDisplayName>
+              <Logo>Assets\StoreLogo.png</Logo>
+            </Properties>
+            <Dependencies>
+              <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0"/>
             </Dependencies>
             <Resources>
               <Resource Language="en-us"/>
