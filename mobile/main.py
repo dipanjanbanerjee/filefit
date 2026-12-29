@@ -22,6 +22,11 @@ if not (_here / "filefit").exists():
 from filefit import __author__, __email__, __version__  # noqa: E402
 from filefit.core import INPUT_EXTS, Options, combine_to_pdf, convert_file, human_size, kind_of  # noqa: E402
 
+try:
+    from galaxy_build_info import SOURCE_URL
+except ImportError:  # local development, not a distributable Galaxy Store build
+    SOURCE_URL = "https://github.com/dipanjanbanerjee/filefit/tree/galaxy-store"
+
 # ---------------------------------------------------------------- look & feel
 INK = "#0D0B1E"          # night background
 SURFACE = "#17152E"      # cards
@@ -558,8 +563,11 @@ class FileFitApp:
 
 
     def show_about(self, e):
-        async def open_site(e):
-            await self.urls.launch_url("https://dipanjanbanerjee.github.io/filefit/")
+        async def open_source(e):
+            await self.urls.launch_url(SOURCE_URL)
+
+        async def open_license(e):
+            await self.urls.launch_url("https://www.gnu.org/licenses/agpl-3.0.html")
 
         async def open_privacy(e):
             await self.urls.launch_url('https://dipanjanbanerjee.github.io/filefit/galaxy-privacy.html')
@@ -573,6 +581,7 @@ class FileFitApp:
 
         self.page.show_dialog(ft.AlertDialog(
             bgcolor=SURFACE,
+            scrollable=True,
             title=ft.Row(spacing=12, controls=[badge_icon(ft.Icons.BOLT_ROUNDED, GRAD, size=40, icon_size=22),
                                                txt(f"FileFit {__version__}", size=20, weight=ft.FontWeight.W_700,
                                                    font=DISPLAY)]),
@@ -583,8 +592,12 @@ class FileFitApp:
                     "See the privacy policy for details.", color=MUTED, size=13),
                 txt(f"Made by {__author__}", size=14, weight=ft.FontWeight.W_600),
                 txt(__email__, size=14, color=TEAL, selectable=True),
+                txt("Open-source edition. Includes PyMuPDF / MuPDF under GNU AGPLv3. "
+                    "The combined app is distributed under AGPLv3; original MIT notices are retained. "
+                    "No warranty. See licenses and corresponding source.", color=MUTED, size=13),
                 ft.Row(spacing=0, wrap=True, controls=[
-                    ft.TextButton(content=txt("Website", color=TEAL), on_click=open_site),
+                    ft.TextButton(content=txt("Source code", color=TEAL), on_click=open_source),
+                    ft.TextButton(content=txt("AGPLv3 license", color=TEAL), on_click=open_license),
                     ft.TextButton(content=txt("Privacy policy", color=TEAL), on_click=open_privacy),
                     ft.TextButton(content=txt("Email", color=TEAL), on_click=email),
                     ft.TextButton(content=txt("Welcome tour", color=MUTED), on_click=replay),
