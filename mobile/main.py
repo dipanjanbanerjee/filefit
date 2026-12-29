@@ -6,7 +6,6 @@ Build the Android app:            see mobile/README.md
 from __future__ import annotations
 
 import asyncio
-import os
 import shutil
 import sys
 import time
@@ -21,7 +20,6 @@ if not (_here / "filefit").exists():
     sys.path.insert(0, str(_here.parent))
 
 from filefit import __author__, __email__, __version__  # noqa: E402
-from filefit import updater  # noqa: E402
 from filefit.core import INPUT_EXTS, Options, combine_to_pdf, convert_file, human_size, kind_of  # noqa: E402
 
 # ---------------------------------------------------------------- look & feel
@@ -51,16 +49,16 @@ LIMITS = [("100 KB", 100 * 1024), ("200 KB", 200 * 1024), ("500 KB", 500 * 1024)
 WELCOME = [
     dict(icon=ft.Icons.UPLOAD_FILE_ROUNDED, grad=GRAD_PINK, kicker="FILE TOO BIG?",
          title="Portal said no?\nNot anymore.",
-         body="FileFit makes any document fit the upload box, in one tap."),
+         body="Compress supported files to help meet your upload limit."),
     dict(icon=ft.Icons.SWAP_HORIZ_ROUNDED, grad=GRAD, kicker="WRONG FORMAT?",
          title="PDF, JPG, DOCX.\nYou name it.",
          body="Turn photos into PDFs, PDFs into pictures, and pages into Word files."),
     dict(icon=ft.Icons.COMPRESS_ROUNDED, grad=ft.LinearGradient(colors=[TEAL, VIOLET]), kicker="UNDER 2 MB?",
          title="Hit the limit.\nKeep the quality.",
-         body="Pick 200 KB, 1 MB or any size. FileFit squeezes until it fits."),
+         body="Pick 200 KB, 1 MB or any size. FileFit tries to reach your chosen size."),
     dict(icon=ft.Icons.LOCK_ROUNDED, grad=ft.LinearGradient(colors=[VIOLET, PINK]), kicker="PRIVATE BY DESIGN",
-         title="100% offline.\n100% yours.",
-         body="Your Aadhaar, marksheets and photos never leave your phone."),
+         title="Offline tools.\nYour files.",
+         body="Process selected documents and photos locally, then save or share them when you choose."),
 ]
 
 
@@ -112,7 +110,6 @@ class FileFitApp:
             pass
         if seen:
             self.show_home()
-            self.page.run_task(self.check_updates)
         else:
             self.show_welcome()
 
@@ -210,7 +207,6 @@ class FileFitApp:
         except Exception:
             pass
         self.show_home()
-        self.page.run_task(self.check_updates)
 
     # ---------------------------------------------------------- home
     def show_home(self):
@@ -230,19 +226,16 @@ class FileFitApp:
             animate_opacity=200,
         )
         self.results_col = ft.Column(spacing=12, key=ft.ScrollKey("results"))
-        self.update_banner = ft.Container(visible=False)
 
         header = ft.Row(alignment=ft.MainAxisAlignment.SPACE_BETWEEN, controls=[
             ft.Row(spacing=12, controls=[
                 badge_icon(ft.Icons.BOLT_ROUNDED, GRAD, size=44, icon_size=24),
                 ft.Column(spacing=0, controls=[
                     txt("FileFit", size=24, weight=ft.FontWeight.W_700, font=DISPLAY),
-                    txt("Make any file fit the upload box", size=13, color=MUTED),
+                    txt("Compress and convert your files", size=13, color=MUTED),
                 ]),
             ]),
             ft.Row(spacing=0, controls=[
-                ft.IconButton(icon=ft.Icons.FAVORITE_ROUNDED, icon_color=PINK, tooltip="Support FileFit",
-                              on_click=self.show_support),
                 ft.IconButton(icon=ft.Icons.INFO_OUTLINE_ROUNDED, icon_color=MUTED, on_click=self.show_about),
             ]),
         ])
@@ -261,7 +254,6 @@ class FileFitApp:
 
         self.body = body = ft.ListView(expand=True, padding=ft.Padding.only(left=20, right=20, top=8, bottom=28), spacing=22, controls=[
             header,
-            self.update_banner,
             picker_card,
             self.file_col,
             ft.Column(spacing=12, controls=[section("Convert to"), self.format_row]),
@@ -563,90 +555,14 @@ class FileFitApp:
         self.page.show_dialog(ft.SnackBar(content=txt(message, color=INK, weight=ft.FontWeight.W_600),
                                           bgcolor=color, behavior=ft.SnackBarBehavior.FLOATING))
 
-    async def check_updates(self, manual=False):
-        try:
-            rel = await asyncio.to_thread(updater.check)
-        except Exception:
-            if manual:
-                self.toast("Could not check for updates. Are you online?", WARN)
-            return
-        if not rel:
-            if manual:
-                self.toast(f"You have the latest version ({__version__})", OK)
-            return
-        url = rel.asset("FileFit-Android.apk") or rel.page
 
-        async def get(e):
-            await self.urls.launch_url(url)
-
-        def later(e):
-            self.update_banner.visible = False
-            self.page.update()
-
-        self.update_banner.content = ft.Container(
-            border_radius=20, padding=2, gradient=GRAD,
-            content=ft.Container(
-                border_radius=18, bgcolor=SURFACE, padding=ft.Padding.symmetric(vertical=14, horizontal=16),
-                content=ft.Column(spacing=10, controls=[
-                    ft.Row(spacing=12, controls=[
-                        ft.Icon(ft.Icons.SYSTEM_UPDATE_ROUNDED, color=TEAL),
-                        ft.Column(spacing=1, expand=True, controls=[
-                            txt(f"FileFit {rel.version} is here", size=15, weight=ft.FontWeight.W_700, font=DISPLAY),
-                            txt("Download it, then tap the file to install.", size=12, color=MUTED),
-                        ]),
-                    ]),
-                    ft.Row(spacing=10, controls=[
-                        self.action_btn("Download update", ft.Icons.DOWNLOAD_ROUNDED, get, True),
-                        ft.TextButton(content=txt("Later", color=MUTED), on_click=later),
-                    ]),
-                ]),
-            ),
-        )
-        self.update_banner.visible = True
-        self.page.update()
-
-    def show_support(self, e=None):
-        async def pay(e):
-            try:
-                ok = await self.urls.launch_url(UPI_URI)
-            except Exception:
-                ok = False
-            if ok is False:
-                self.toast("No UPI app found. Scan the QR code instead.", WARN)
-
-        async def copy(e):
-            try:
-                await ft.Clipboard().set(UPI_ID)
-            except Exception:
-                pass
-            self.toast("UPI ID copied", OK)
-
-        self.page.show_dialog(ft.AlertDialog(
-            bgcolor=SURFACE,
-            title=txt("Enjoying FileFit?", size=20, weight=ft.FontWeight.W_700, font=DISPLAY),
-            content=ft.Column(tight=True, spacing=14, horizontal_alignment=ft.CrossAxisAlignment.CENTER, controls=[
-                txt("FileFit is free, has no ads and never tracks you. If it saved your form, a small UPI tip "
-                    "helps keep it that way.", color=MUTED, size=14),
-                ft.Container(bgcolor="white", border_radius=18, padding=10,
-                             content=ft.Image(src="upi_qr.png", width=190, height=190)),
-                txt(UPI_ID, size=15, weight=ft.FontWeight.W_600, selectable=True),
-                ft.Container(
-                    height=50, border_radius=16, gradient=GRAD, ink=True, on_click=pay, alignment=ft.Alignment(0, 0),
-                    content=ft.Row(alignment=ft.MainAxisAlignment.CENTER, spacing=8, controls=[
-                        ft.Icon(ft.Icons.CURRENCY_RUPEE_ROUNDED, color="white", size=20),
-                        txt("Pay with any UPI app", size=15, weight=ft.FontWeight.W_700, font=DISPLAY, color="white"),
-                    ]),
-                ),
-            ]),
-            actions=[
-                ft.TextButton(content=txt("Copy UPI ID", color=TEAL), on_click=copy),
-                ft.TextButton(content=txt("Close", color=MUTED), on_click=lambda e: self.page.pop_dialog()),
-            ],
-        ))
 
     def show_about(self, e):
         async def open_site(e):
             await self.urls.launch_url("https://dipanjanbanerjee.github.io/filefit/")
+
+        async def open_privacy(e):
+            await self.urls.launch_url('https://dipanjanbanerjee.github.io/filefit/galaxy-privacy.html')
 
         async def email(e):
             await self.urls.launch_url(f"mailto:{__email__}?subject=FileFit")
@@ -661,27 +577,23 @@ class FileFitApp:
                                                txt(f"FileFit {__version__}", size=20, weight=ft.FontWeight.W_700,
                                                    font=DISPLAY)]),
             content=ft.Column(tight=True, spacing=10, controls=[
-                txt("Convert and shrink files for any upload portal. Works fully offline; your files never "
-                    "leave your phone.", color=MUTED, size=14),
+                txt("Compress and convert files on your device. FileFit does not need a server for file processing. "
+                    "Files are shared only when you choose to share them.", color=MUTED, size=14),
+                txt("Update through Galaxy Store. Outputs are kept locally until you clear app data or delete them. "
+                    "See the privacy policy for details.", color=MUTED, size=13),
                 txt(f"Made by {__author__}", size=14, weight=ft.FontWeight.W_600),
                 txt(__email__, size=14, color=TEAL, selectable=True),
                 ft.Row(spacing=0, wrap=True, controls=[
                     ft.TextButton(content=txt("Website", color=TEAL), on_click=open_site),
+                    ft.TextButton(content=txt("Privacy policy", color=TEAL), on_click=open_privacy),
                     ft.TextButton(content=txt("Email", color=TEAL), on_click=email),
                     ft.TextButton(content=txt("Welcome tour", color=MUTED), on_click=replay),
                 ]),
             ]),
-            actions=[
-                ft.TextButton(content=txt("Support", color=PINK), on_click=lambda e: (self.page.pop_dialog(),
-                                                                                    self.show_support())),
-                ft.TextButton(content=txt("Check for updates", color=TEAL),
-                              on_click=lambda e: (self.page.pop_dialog(), self.page.run_task(self.check_updates, True))),
-            ],
+            actions=[ft.TextButton(content=txt("Close", color=TEAL), on_click=lambda e: self.page.pop_dialog())],
         ))
 
 
-UPI_ID = "dipanjanbanerjee@pnb"
-UPI_URI = f"upi://pay?pa={UPI_ID}&pn=Dipanjan%20Banerjee&cu=INR&tn=Support%20FileFit"
 
 
 def friendly_error(msg: str | None) -> str:
@@ -703,21 +615,8 @@ async def main(page: ft.Page):
     page.spacing = 0
     page.bgcolor = INK
     app = FileFitApp(page)
-    demo = os.environ.get("FILEFIT_DEMO_FILES")  # for screenshots and tests on a computer
-    if demo:
-        app.files = [Path(x) for x in demo.split(os.pathsep) if Path(x).exists()]
     await app.start()
-    if os.environ.get("FILEFIT_DEMO_SUPPORT"):
-        app.show_home()
-        app.show_support()
-    if os.environ.get("FILEFIT_DEMO_FORMAT"):  # test hook: convert the demo files straight away
-        app.fmt = os.environ["FILEFIT_DEMO_FORMAT"]
-        app.limit = int(os.environ.get("FILEFIT_DEMO_LIMIT", "0")) or None
-        app.show_home()
-        await app.run(None)
 
 
 if __name__ == "__main__":
-    view = ft.AppView.WEB_BROWSER if os.environ.get("FILEFIT_WEB") else ft.AppView.FLET_APP
-    ft.run(main, assets_dir="assets", view=view, port=int(os.environ.get("FILEFIT_PORT", "0")),
-           no_cdn=bool(os.environ.get("FILEFIT_WEB")))
+    ft.run(main, assets_dir="assets", view=ft.AppView.FLET_APP)

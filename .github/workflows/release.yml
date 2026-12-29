@@ -24,6 +24,7 @@ jobs:
       - run: pytest -q tests
 
   windows:
+    if: github.ref_name != 'galaxy-store'
     needs: test
     runs-on: windows-latest
     timeout-minutes: 45
@@ -73,6 +74,7 @@ jobs:
             dist/FileFit-Portable.exe
 
   linux:
+    if: github.ref_name != 'galaxy-store'
     needs: test
     runs-on: ubuntu-22.04   # older base = binary runs on more distros
     timeout-minutes: 30
@@ -119,8 +121,17 @@ jobs:
         run: |
           cp -r ../filefit ./filefit
           rm -rf filefit/gui filefit/__pycache__
+          rm -f filefit/updater.py filefit/assets/upi_qr.png assets/upi_qr.png
           pip install "flet[all]==1.0.5"
           VERSION=$(python -c "import filefit; print(filefit.__version__)")
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::Missing permanent Android signing credentials"
+            exit 1
+          fi
+          if (( GITHUB_RUN_NUMBER <= 15 )); then
+            echo "::error::Android build number must exceed 15"
+            exit 1
+          fi
           SIGN=()
           if [ -n "$KEYSTORE_B64" ]; then
             echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
