@@ -1,0 +1,15 @@
+FileFit — Galaxy Store edition
+Copyright (c) 2026 Dipanjan Banerjee.
+
+The original FileFit source is available under the MIT License; its
+copyright and permission notice remain in FileFit-MIT.txt. The combined
+Galaxy Store application includes PyMuPDF and MuPDF, which are made
+available by Artifex under the GNU Affero General Public License version 3
+(or a separate commercial license). This distribution uses the AGPLv3
+option and the combined application is offered under AGPLv3. The full
+license is included in AGPL-3.0.txt. There is no warranty as stated there.
+
+The About screen provides the source-download location for this build.
+Third-party components keep their respective copyright and license terms.
+See the bundled package license files and font notices, and the
+corresponding source distribution for additional third-party notices.
